@@ -382,15 +382,22 @@
           ${revs.map(r => `
             <div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);">
               <div><strong>${esc(r.title)}</strong> <span class="muted">${new Date(r.created_at).toLocaleString()} / ${esc(r.summary || "")}</span></div>
-              ${state.user ? `<button onclick="restoreRevision('${r.id}')">この版に復元</button>` : ""}
+              <div class="row">
+                ${state.user ? `<button onclick="restoreRevision('${r.id}')">この版に復元</button>` : ""}
+                ${state.user ? `<button class="danger" onclick="deleteRevision('${r.id}')">削除</button>` : ""}
+              </div>
             </div>
           `).join("") || `<div class="muted">履歴はまだありません</div>`}
         </div>
 
         <div class="card">
           <h3>コメント</h3>
-          ${comments.map(c => `<div style="padding:6px 0;border-bottom:1px solid var(--border);"><strong>${esc(c.author_name)}</strong>: ${esc(c.body)}</div>`).join("")}
-          <div class="row" style="margin-top:10px;">
+          ${comments.map(c => `
+            <div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);">
+              <div><strong>${esc(c.author_name)}</strong>: ${esc(c.body)}</div>
+              ${state.user ? `<button class="danger" onclick="deleteComment('${c.id}')">削除</button>` : ""}
+            </div>
+          `).join("")}
             <input id="cAuthor" placeholder="名前" style="max-width:160px;" />
             <input id="cBody" placeholder="コメントを書く..." style="flex:1;" />
             <button class="primary" onclick="postComment('${art.id}')">投稿</button>
@@ -399,18 +406,19 @@
       `;
     }
 
-    async function restoreRevision(revId) {
-      const rev = state.revisions.find(r => r.id === revId);
-      if (!rev || !confirm("この版に復元しますか？")) return;
-      const cur = state.articles.find(a => a.id === rev.article_id);
-      if (cur) {
-        await sb.from("revisions").insert({
-          article_id: cur.id, title: cur.title, category: cur.category, content: cur.content, summary: "復元前のバックアップ"
-        });
-      }
-      await sb.from("articles").update({
-        title: rev.title, category: rev.category, content: rev.content, updated_at: new Date().toISOString()
-      }).eq("id", rev.article_id);
+    async function deleteRevision(revId) {
+      if (!state.user) return alert("管理人ログインが必要です");
+      if (!confirm("この変更履歴を削除しますか？")) return;
+      const { error } = await sb.from("revisions").delete().eq("id", revId);
+      if (error) return alert("履歴の削除失敗: " + error.message);
+      await reloadAll();
+    }
+
+    async function deleteComment(commentId) {
+      if (!state.user) return alert("管理人ログインが必要です");
+      if (!confirm("このコメントを削除しますか？")) return;
+      const { error } = await sb.from("comments").delete().eq("id", commentId);
+      if (error) return alert("コメントの削除失敗: " + error.message);
       await reloadAll();
     }
 
